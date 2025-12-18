@@ -5,13 +5,11 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 
-/* ==== WiFi/MQTT ==== */
 const char* WIFI_SSID   = "Pixel_7776";
 const char* WIFI_PASS   = "1234567890";
 
 const char* MQTT_HOST   = "test.mosquitto.org";
 const int   MQTT_PORT   = 1883;
-/* Якщо брокер без пароля — залиш порожнім */
 const char* MQTT_USER   = "";
 const char* MQTT_PASSWD = "";
 
@@ -52,9 +50,8 @@ float       fillPctEma     = 0.0f;
 const float emaAlphaTurb = 0.25f;
 float turbPctEma = 0.0f;
 
-// сирі значення АЦП для КАЛІБРАЦІЇ
-int turbAdcClear = 1600;  // тут буде значення для чистої води
-int turbAdcDirty = 0;  // тут буде значення для максимально брудної
+int turbAdcClear = 1600;  
+int turbAdcDirty = 0; 
 
 
 /* ==== Helpers ==== */
@@ -73,16 +70,13 @@ int mapToPercent(int raw, int dry, int wet){
   return invertPercent ? (100 - p) : p;
 }
 int readTurbidityPercent(){
-  // читаємо середнє значення з АЦП (як ти робиш для рівня)
   int raw = readAdcAveraged(PIN_TURBID_OUT);
 
-  // мапимо "чиста вода" → 100%, "дуже брудна" → 0%
   long num = (long)(raw - turbAdcDirty) * 100L;
   long den = (long)(turbAdcClear - turbAdcDirty);
   if (den == 0) return 0;
   int pct = (int)(num / den);
 
-  // обмежуємо 0..100
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
 
@@ -98,8 +92,8 @@ uint16_t COL_LVL_EDGE = ST77XX_CYAN;
 uint16_t COL_TRB_EDGE = ST77XX_YELLOW;
 uint16_t COL_LVL_FILL = ST77XX_CYAN;
 uint16_t COL_TRB_FILL = ST77XX_YELLOW;
-uint16_t COL_LVL_BG   = 0x0841;  // темно-сірий
-uint16_t COL_TRB_BG   = 0x2104;  // ще темніший
+uint16_t COL_LVL_BG   = 0x0841;  
+uint16_t COL_TRB_BG   = 0x2104; 
 
 int lastLevelBar = -1;
 int lastTurbBar  = -1;
@@ -196,10 +190,9 @@ void connectMQTT() {
       break;
     } else {
       Serial.print("MQTT connect failed, state = ");
-      Serial.println(mqtt.state());   // покаже код помилки
+      Serial.println(mqtt.state());  
     }
 
-    // вийдемо через ~10 секунд, щоб не вішати все
     if (millis() - startAttempt > 10000) {
       Serial.println("MQTT timeout, giving up for now");
       break;
@@ -249,9 +242,9 @@ void setup(){
 
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_LEVEL_ADC,   ADC_11db);
-  analogSetPinAttenuation(PIN_TURBID_OUT,  ADC_11db);   // ← додали
+  analogSetPinAttenuation(PIN_TURBID_OUT,  ADC_11db); 
 
-  pinMode(PIN_TURBID_OUT, INPUT);  // для АЦП цього достатньо
+  pinMode(PIN_TURBID_OUT, INPUT); 
 
 
   pinMode(LEVEL_RED_LED, OUTPUT);
@@ -280,31 +273,26 @@ void loop() {
   if (!mqtt.connected()) connectMQTT();
   mqtt.loop();
 
-  // ==== Читання датчиків ====
   int rawLevel = readAdcAveraged(PIN_LEVEL_ADC);
   int fillPct  = mapToPercent(rawLevel, adcDryAir, adcFullWet);
 
-  // EMA згладжування рівня
   fillPctEma = (1.0f - emaAlphaLevel) * fillPctEma + emaAlphaLevel * fillPct;
-  int levelOut = (int)fillPctEma;   // округляємо в int 0–100
+  int levelOut = (int)fillPctEma;   
 
-  // Каламутність
   int turbPct = readTurbidityPercent();
 
-  // EMA згладжування каламутності
   turbPctEma = (1.0f - emaAlphaTurb) * turbPctEma + emaAlphaTurb * turbPct;
-  int turbOut = (int)turbPctEma;    // округляємо в int 0–100
+  int turbOut = (int)turbPctEma;    
 
-  // ==== TFT відображення ====
   const int barW = 144, barH = 24;
   tftDrawBar(8, 28, barW, barH, levelOut, COL_LVL_FILL, COL_LVL_BG, lastLevelBar);
   tftDrawBar(8, 90, barW, barH, turbOut, COL_TRB_FILL, COL_TRB_BG, lastTurbBar);
 
-  // ==== LED індикація ====
   level_alarming(levelOut);
   clarity_alarming(turbOut);
 
-  // ==== Публікація MQTT один раз на секунду ====
+
+  // publish once a second
   unsigned long now = millis();
   if (now - lastPublishMs >= PUBLISH_EVERY_MS) {
     lastPublishMs = now;
@@ -314,7 +302,6 @@ void loop() {
   Serial.printf("rawTurb = %d\n", rawTurb);
 
 
-  // ==== Debug у Serial ====
   Serial.printf("Level=%3d%% (raw=%d)  Turb=%3d%%\n",
                 levelOut, rawLevel, turbOut);
 
